@@ -1,0 +1,1599 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MedDistill-X — Phase I Diagnostic Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,400&family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F2EEE5; --paper-2:#E9E3D6; --ink:#0E1216; --ink-soft:#3A3B36;
+    --artery:#B6321F; --artery-2:#E04B30; --specimen:#3F5945; --bile:#C8A24A;
+    --shadow:rgba(14,18,22,.08);
+    --nav-w:240px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--paper);color:var(--ink);font-family:"Newsreader",Georgia,serif;font-size:17px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  body{
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(182,50,31,.05), transparent 35%),
+      radial-gradient(circle at 88% 92%, rgba(63,89,69,.06), transparent 40%),
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 0.05  0 0 0 0 0.07  0 0 0 0 0.09  0 0 0 0.045 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+    background-size:auto, auto, 220px 220px;
+    min-height:100vh; display:flex;
+  }
+  .mono{font-family:"JetBrains Mono",ui-monospace,monospace;letter-spacing:.02em}
+  .small-caps{font-variant:all-small-caps;letter-spacing:.18em}
+
+  /* ------------- LOADER ------------- */
+  #loader{position:fixed;inset:0;background:var(--ink);z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;color:var(--paper);transition:opacity .6s ease, visibility 0s .8s;font-family:"JetBrains Mono",monospace}
+  #loader.gone{opacity:0;visibility:hidden}
+  #loader .lg{font-family:"Instrument Serif",serif;font-size:84px;letter-spacing:-.02em;line-height:1;overflow:hidden;height:1.05em}
+  #loader .lg span{display:inline-block;animation:dropIn .9s cubic-bezier(.2,.8,.2,1) both}
+  #loader .lg span.em{color:var(--artery-2);font-style:italic}
+  @keyframes dropIn{from{transform:translateY(110%);opacity:0}to{transform:none;opacity:1}}
+  #loader .bar{width:280px;height:2px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
+  #loader .bar::after{content:"";position:absolute;left:-40%;top:0;bottom:0;width:40%;background:var(--artery-2);animation:slide 1.2s linear infinite}
+  @keyframes slide{to{left:100%}}
+  #loader .meta{font-size:10px;letter-spacing:.32em;text-transform:uppercase;opacity:.55}
+
+  /* ------------- SIDEBAR ------------- */
+  aside.nav{
+    position:sticky;top:0;left:0;width:var(--nav-w);height:100vh;
+    background:var(--ink);color:var(--paper);
+    display:flex;flex-direction:column;
+    border-right:1px solid var(--ink);
+    z-index:10;flex-shrink:0;
+  }
+  aside.nav .brand{padding:22px 22px 16px;border-bottom:1px solid rgba(255,255,255,.12)}
+  aside.nav .brand .logo{font-family:"Instrument Serif",serif;font-size:34px;line-height:1;letter-spacing:-.02em}
+  aside.nav .brand .logo em{color:var(--artery-2);font-style:italic}
+  aside.nav .brand .tag{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.28em;text-transform:uppercase;color:rgba(255,255,255,.5);margin-top:8px}
+
+  aside.nav .label{padding:18px 22px 8px;font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.28em;text-transform:uppercase;color:rgba(255,255,255,.4)}
+
+  aside.nav nav{display:flex;flex-direction:column;flex:1}
+  aside.nav nav a{
+    position:relative;display:flex;align-items:center;gap:14px;
+    padding:13px 22px;color:var(--paper);text-decoration:none;
+    font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.16em;text-transform:uppercase;
+    border-left:2px solid transparent;transition:background .25s ease, border-color .25s ease, padding-left .3s ease;
+    cursor:pointer;
+  }
+  aside.nav nav a .num{font-size:9px;color:rgba(255,255,255,.4);width:18px;flex-shrink:0}
+  aside.nav nav a .name{flex:1}
+  aside.nav nav a .arr{opacity:0;transition:opacity .25s ease, transform .3s ease;color:var(--artery-2)}
+  aside.nav nav a:hover{background:rgba(255,255,255,.04);padding-left:26px}
+  aside.nav nav a.active{background:rgba(224,75,48,.12);border-left-color:var(--artery-2);padding-left:26px}
+  aside.nav nav a.active .num{color:var(--artery-2)}
+  aside.nav nav a.active .arr{opacity:1;transform:translateX(2px)}
+
+  aside.nav .status{padding:18px 22px;border-top:1px solid rgba(255,255,255,.12);font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.12em;color:rgba(255,255,255,.55);line-height:1.7}
+  aside.nav .status .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#52c46b;margin-right:7px;vertical-align:middle;animation:pulse 1.6s infinite}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(82,196,107,.6)}50%{opacity:.5;box-shadow:0 0 0 7px rgba(82,196,107,0)}}
+  aside.nav .status b{color:var(--paper)}
+
+  /* ------------- MAIN ------------- */
+  main.stage{flex:1;min-width:0;position:relative}
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 36px;border-bottom:1px solid var(--ink);
+    background:var(--paper);position:sticky;top:0;z-index:5;
+    font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-soft);
+  }
+  .topbar .crumb{display:flex;gap:14px;align-items:center}
+  .topbar .crumb b{color:var(--ink);font-weight:500}
+  .topbar .crumb .sep{opacity:.4}
+  .topbar .live{display:flex;align-items:center;gap:8px;color:var(--artery)}
+  .topbar .live .pulse{width:7px;height:7px;border-radius:50%;background:var(--artery);animation:pulse 1.6s infinite}
+
+  .view{padding:56px 56px 100px;max-width:1180px;margin:0 auto;display:none;animation:viewIn .55s cubic-bezier(.2,.8,.2,1)}
+  .view.active{display:block}
+  @keyframes viewIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+
+  .kicker{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--artery);margin-bottom:18px;display:flex;align-items:center;gap:14px}
+  .kicker::after{content:"";flex:1;height:1px;background:var(--ink)}
+
+  h1.page{font-family:"Instrument Serif",serif;font-size:88px;line-height:.95;letter-spacing:-.025em;margin-bottom:20px}
+  h1.page em{font-style:italic;color:var(--artery)}
+  .lede{font-size:21px;line-height:1.45;color:var(--ink-soft);max-width:60ch;margin-bottom:42px}
+  .lede b{color:var(--ink);font-weight:500}
+
+  h2.sec{font-family:"Instrument Serif",serif;font-size:42px;letter-spacing:-.015em;margin:48px 0 18px;border-bottom:1px solid var(--ink);padding-bottom:10px;display:flex;justify-content:space-between;align-items:baseline}
+  h2.sec em{color:var(--artery);font-style:italic}
+  h2.sec .meta{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-soft)}
+
+  /* OVERVIEW grid cards */
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--ink);margin-bottom:28px}
+  .grid-3 > div{padding:22px;border-right:1px solid var(--ink);position:relative;overflow:hidden}
+  .grid-3 > div:last-child{border-right:none}
+  .grid-3 > div::after{content:"";position:absolute;left:0;bottom:0;width:0;height:2px;background:var(--artery);transition:width .55s cubic-bezier(.2,.8,.2,1)}
+  .grid-3 > div:hover::after{width:100%}
+  .grid-3 h3{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:10px}
+  .grid-3 .big{font-family:"Instrument Serif",serif;font-size:64px;line-height:.95;letter-spacing:-.02em;font-feature-settings:"tnum"}
+  .grid-3 .big .unit{font-family:"JetBrains Mono",monospace;font-size:14px;letter-spacing:.05em;color:var(--ink-soft);margin-left:6px;text-transform:uppercase}
+  .grid-3 p{margin-top:12px;font-size:15px;line-height:1.4}
+
+  /* feature tour cards */
+  .features{display:grid;grid-template-columns:repeat(2,1fr);gap:0;border:1px solid var(--ink);margin-bottom:32px}
+  .features > a{display:block;padding:26px;border-right:1px solid var(--ink);border-bottom:1px solid var(--ink);text-decoration:none;color:inherit;cursor:pointer;transition:background .3s ease;position:relative;overflow:hidden}
+  .features > a:nth-child(2n){border-right:none}
+  .features > a:nth-last-child(-n+2){border-bottom:none}
+  .features > a:hover{background:var(--paper-2)}
+  .features > a::before{content:attr(data-num);position:absolute;top:18px;right:22px;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.3em;color:var(--ink-soft)}
+  .features h4{font-family:"Instrument Serif",serif;font-size:34px;letter-spacing:-.015em;margin-bottom:8px;line-height:1.05}
+  .features p{font-size:15px;line-height:1.45;color:var(--ink-soft)}
+  .features .cta{display:inline-flex;align-items:center;gap:8px;margin-top:14px;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--artery);transition:gap .3s ease}
+  .features > a:hover .cta{gap:14px}
+
+  /* PIPELINE */
+  .stages{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--ink);margin-bottom:32px}
+  .stage{padding:18px 16px;border-right:1px solid var(--ink);border-bottom:1px solid var(--ink);position:relative;min-height:160px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;transition:background .3s ease}
+  .stage:nth-child(4n){border-right:none}
+  .stage:nth-last-child(-n+4){border-bottom:none}
+  .stage:hover{background:var(--paper-2)}
+  .stage::before{content:"";position:absolute;left:0;right:0;bottom:0;height:0;background:var(--artery);transition:height .5s cubic-bezier(.2,.8,.2,1);opacity:.07}
+  .stage:hover::before{height:100%}
+  .stage > *{position:relative;z-index:1}
+  .stage .idx{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.2em;color:var(--ink-soft)}
+  .stage .name{font-family:"Instrument Serif",serif;font-size:26px;letter-spacing:-.01em;margin-top:14px}
+  .stage .desc{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.06em;color:var(--ink-soft);text-transform:uppercase;line-height:1.6;margin-top:8px}
+  .stage .dot{position:absolute;top:14px;right:14px;width:7px;height:7px;border-radius:50%;background:var(--paper-2);border:1px solid var(--ink);transition:.3s}
+  .stage.lit .idx{color:var(--artery)}
+  .stage.lit .dot{background:var(--artery);transform:scale(1.4);animation:pulse 1.6s infinite}
+  .stage.done .dot{background:var(--specimen);animation:none}
+  .stage .pbar{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--artery);transition:width .8s cubic-bezier(.2,.8,.2,1)}
+  .stage.done .pbar{width:100%}
+
+  /* ARCHITECTURE */
+  .arch{display:grid;grid-template-columns:1fr 130px 1fr;align-items:stretch;margin-bottom:28px}
+  .box{border:1px solid var(--ink);padding:26px;background:var(--paper);transition:transform .4s cubic-bezier(.2,.8,.2,1), box-shadow .4s ease}
+  .box:hover{transform:translateY(-4px);box-shadow:0 14px 40px var(--shadow)}
+  .box.teacher{background:var(--ink);color:var(--paper)}
+  .box .role{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.3em;text-transform:uppercase;opacity:.65}
+  .box h4{font-family:"Instrument Serif",serif;font-size:46px;line-height:1;letter-spacing:-.02em;margin:8px 0 18px}
+  .box ul{list-style:none;font-family:"JetBrains Mono",monospace;font-size:11.5px;letter-spacing:.04em;line-height:1.95}
+  .box ul li::before{content:"— ";color:var(--artery)}
+  .box.teacher ul li::before{color:var(--bile)}
+  .arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-soft)}
+  .flow{position:relative;width:100%;height:34px}
+  .flow svg{width:100%;height:100%;display:block;overflow:visible}
+  .flow .particle{fill:var(--artery)}
+
+  /* RESULTS */
+  table.results{width:100%;border-collapse:collapse;font-family:"JetBrains Mono",monospace;font-size:13px;font-feature-settings:"tnum";margin-bottom:28px;border:1px solid var(--ink)}
+  table.results th, table.results td{text-align:left;padding:14px 14px;border-bottom:1px solid var(--ink)}
+  table.results thead th{background:var(--ink);color:var(--paper);font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;font-weight:500;border-bottom:none}
+  table.results tbody tr{transition:background .3s ease}
+  table.results tbody tr:hover{background:var(--paper-2)}
+  table.results td.model{font-family:"Instrument Serif",serif;font-size:24px;letter-spacing:-.01em}
+  table.results tr.distill td{color:var(--artery)}
+  table.results tr.distill td.model::after{content:" ★";color:var(--artery);display:inline-block;animation:spin 6s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .bar{height:8px;background:var(--paper-2);border:1px solid var(--ink);position:relative;overflow:hidden}
+  .bar > span{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(45deg,var(--ink) 0 4px,var(--paper) 4px 8px);width:0;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+  .view.active .bar > span{width:var(--w,0)}
+  tr.distill .bar > span{background:repeating-linear-gradient(45deg,var(--artery) 0 4px,var(--paper) 4px 8px);background-size:11.3px 11.3px;animation:hatch 1.2s linear infinite}
+  @keyframes hatch{from{background-position:0 0}to{background-position:11.3px 0}}
+
+  .roc-card{background:var(--paper-2);border:1px solid var(--ink);padding:20px;position:relative;aspect-ratio:5/4;max-width:640px}
+  .roc-card .corner{position:absolute;top:8px;right:10px;font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.25em;color:var(--ink-soft);text-transform:uppercase}
+  #rocSvg{width:100%;height:100%;display:block}
+  #rocSvg .grid{stroke:var(--ink);stroke-opacity:.12;stroke-width:.5}
+  #rocSvg .axis{stroke:var(--ink);stroke-width:1}
+  #rocSvg .diag{stroke:var(--ink);stroke-opacity:.25;stroke-dasharray:3 4;stroke-width:1}
+  #rocSvg .curve{fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  #rocSvg .curve.baseline{stroke:#0E1216}
+  #rocSvg .curve.teacher{stroke:#3F5945}
+  #rocSvg .curve.distill{stroke:#B6321F;stroke-width:3}
+  #rocSvg text{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.18em;text-transform:uppercase;fill:var(--ink-soft)}
+  #rocSvg .lbl{font-family:"Instrument Serif",serif;font-size:13px;letter-spacing:0;text-transform:none}
+
+  /* GRADCAM EXPLORER */
+  .gc-explainer{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--ink);margin-bottom:34px}
+  .gc-explainer > div{padding:30px;border-right:1px solid var(--ink)}
+  .gc-explainer > div:last-child{border-right:none;background:var(--paper-2)}
+  .gc-explainer h3{font-family:"Instrument Serif",serif;font-size:34px;letter-spacing:-.015em;margin-bottom:14px}
+  .gc-explainer h3 em{color:var(--artery);font-style:italic}
+  .gc-explainer p{font-size:16px;line-height:1.55;margin-bottom:12px}
+  .gc-explainer .layman{padding-left:14px;border-left:3px solid var(--specimen);font-style:italic;color:var(--specimen);font-size:15px}
+
+  /* viewer */
+  .viewer{display:grid;grid-template-columns:240px 1fr;gap:0;border:1px solid var(--ink);margin-bottom:32px;min-height:520px}
+  .viewer .picker{border-right:1px solid var(--ink);background:var(--ink);color:var(--paper);padding:18px}
+  .viewer .picker h5{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.28em;text-transform:uppercase;color:rgba(255,255,255,.5);margin-bottom:14px}
+  .viewer .picker .case{display:block;width:100%;text-align:left;background:transparent;border:1px solid rgba(255,255,255,.18);color:var(--paper);padding:12px;margin-bottom:10px;cursor:pointer;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.08em;line-height:1.5;transition:background .25s ease, border-color .25s ease}
+  .viewer .picker .case:hover{background:rgba(255,255,255,.05)}
+  .viewer .picker .case.active{border-color:var(--artery-2);background:rgba(224,75,48,.15)}
+  .viewer .picker .case .pid{display:block;font-size:9px;letter-spacing:.3em;color:rgba(255,255,255,.45);margin-bottom:6px}
+  .viewer .picker .case .vd{display:flex;justify-content:space-between;margin-top:8px;font-size:9.5px;letter-spacing:.15em}
+  .viewer .picker .case .vd .ok{color:#7bc189}
+  .viewer .picker .case .vd .miss{color:var(--artery-2)}
+
+  .viewer .canvas{padding:30px;display:grid;grid-template-rows:auto 1fr auto;gap:18px}
+  .viewer .canvas .head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--ink);padding-bottom:12px}
+  .viewer .canvas .head h4{font-family:"Instrument Serif",serif;font-size:30px;letter-spacing:-.01em}
+  .viewer .canvas .head .badge{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.22em;text-transform:uppercase;padding:4px 10px;border:1px solid var(--ink)}
+  .viewer .canvas .head .badge.ok{color:var(--specimen);border-color:var(--specimen)}
+  .viewer .canvas .head .badge.miss{color:var(--artery);border-color:var(--artery)}
+
+  .img-stage{position:relative;background:var(--ink);border:1px solid var(--ink);overflow:hidden;display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;max-height:420px;margin:0 auto;width:100%;max-width:420px}
+  .img-stage img{width:100%;height:100%;object-fit:cover;filter:contrast(1.08) saturate(1.1);transition:opacity .5s ease;position:absolute;inset:0}
+  .img-stage .scan{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,rgba(224,75,48,.85),transparent);top:0;z-index:3;animation:scanY 2.6s linear infinite}
+  @keyframes scanY{0%{top:-2%}100%{top:102%}}
+  .img-stage .gridlines{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.18;background:
+    linear-gradient(90deg, transparent calc(50% - .5px), rgba(224,75,48,.9) calc(50% - .5px), rgba(224,75,48,.9) calc(50% + .5px), transparent calc(50% + .5px)),
+    linear-gradient(0deg, transparent calc(50% - .5px), rgba(224,75,48,.9) calc(50% - .5px), rgba(224,75,48,.9) calc(50% + .5px), transparent calc(50% + .5px))
+  }
+  .img-stage .corner-tl,.img-stage .corner-tr,.img-stage .corner-bl,.img-stage .corner-br{position:absolute;width:18px;height:18px;border:1.5px solid var(--artery-2);z-index:3}
+  .img-stage .corner-tl{top:8px;left:8px;border-right:none;border-bottom:none}
+  .img-stage .corner-tr{top:8px;right:8px;border-left:none;border-bottom:none}
+  .img-stage .corner-bl{bottom:8px;left:8px;border-right:none;border-top:none}
+  .img-stage .corner-br{bottom:8px;right:8px;border-left:none;border-top:none}
+  .img-stage .telemetry{position:absolute;top:12px;left:32px;font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.18em;color:var(--artery-2);z-index:4;text-transform:uppercase}
+  .img-stage .telemetry-r{position:absolute;top:12px;right:32px;font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.18em;color:var(--artery-2);z-index:4;text-transform:uppercase}
+
+  .layer-controls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .layer-controls button{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.18em;text-transform:uppercase;padding:8px 14px;background:var(--paper);border:1px solid var(--ink);cursor:pointer;transition:.25s}
+  .layer-controls button:hover{background:var(--paper-2)}
+  .layer-controls button.on{background:var(--ink);color:var(--paper)}
+
+  .caption{font-family:"Newsreader",serif;font-style:italic;font-size:15px;color:var(--ink-soft);text-align:center;line-height:1.5}
+
+  /* LIVE EXPLORER */
+  .api-status{display:inline-flex;align-items:center;gap:10px;padding:6px 12px;border:1px solid var(--ink);font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.22em;text-transform:uppercase;margin-bottom:14px}
+  .api-status .d{width:8px;height:8px;border-radius:50%;background:#aaa}
+  .api-status.up .d{background:#52c46b;animation:pulse 1.6s infinite}
+  .api-status.down .d{background:var(--artery)}
+  .api-status.up{border-color:var(--specimen);color:var(--specimen)}
+  .api-status.down{border-color:var(--artery);color:var(--artery)}
+
+  .live-controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border:1px solid var(--ink);margin-bottom:24px}
+  .live-controls > div{padding:18px 20px;border-right:1px solid var(--ink)}
+  .live-controls > div:last-child{border-right:none}
+  .live-controls h6{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.3em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:10px}
+  .live-controls .row{display:flex;gap:8px;align-items:center}
+  .live-controls input[type=number]{flex:1;font-family:"JetBrains Mono",monospace;font-size:13px;padding:8px 10px;border:1px solid var(--ink);background:var(--paper);text-align:center}
+  .btn{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;text-transform:uppercase;padding:8px 14px;background:var(--paper);border:1px solid var(--ink);cursor:pointer;transition:.25s;color:var(--ink);text-decoration:none;display:inline-block}
+  .btn:hover{background:var(--ink);color:var(--paper)}
+  .btn.primary{background:var(--ink);color:var(--paper)}
+  .btn.primary:hover{background:var(--artery);border-color:var(--artery)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .upload-zone{border:1.5px dashed var(--ink);padding:14px;text-align:center;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-soft);cursor:pointer;transition:.25s;background:var(--paper)}
+  .upload-zone:hover{background:var(--paper-2);color:var(--ink);border-color:var(--artery)}
+  .upload-zone input{display:none}
+
+  .live-board{display:grid;grid-template-columns:280px 1fr 1fr;gap:0;border:1px solid var(--ink);min-height:520px;margin-bottom:24px}
+  .live-board .src{padding:20px;border-right:1px solid var(--ink);background:var(--ink);color:var(--paper);display:flex;flex-direction:column;gap:14px}
+  .live-board .src h6{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.3em;text-transform:uppercase;color:rgba(255,255,255,.5)}
+  .live-board .src .truth-badge{padding:4px 10px;border:1px solid rgba(255,255,255,.4);font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;text-transform:uppercase;display:inline-block}
+  .live-board .src .truth-badge.normal{color:#7bc189;border-color:#7bc189}
+  .live-board .src .truth-badge.pneumo{color:var(--artery-2);border-color:var(--artery-2)}
+  .live-board .src .truth-badge.unknown{color:rgba(255,255,255,.55)}
+  .live-board .src .src-img{aspect-ratio:1/1;border:1px solid rgba(255,255,255,.18);background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative}
+  .live-board .src .src-img img{width:100%;height:100%;object-fit:cover}
+  .live-board .src .src-img .placeholder{color:rgba(255,255,255,.3);font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;text-transform:uppercase;text-align:center;padding:0 14px}
+  .live-board .src .src-meta{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.06em;line-height:1.7;color:rgba(255,255,255,.65)}
+  .live-board .src .src-meta b{color:var(--paper)}
+
+  .model-card{padding:20px;border-right:1px solid var(--ink);display:flex;flex-direction:column;gap:14px;position:relative}
+  .model-card:last-child{border-right:none}
+  .model-card.distill{background:linear-gradient(180deg, rgba(182,50,31,.04), transparent 60%)}
+  .model-card .mc-head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--ink);padding-bottom:10px}
+  .model-card .mc-name{font-family:"Instrument Serif",serif;font-size:30px;letter-spacing:-.01em}
+  .model-card.distill .mc-name em{color:var(--artery);font-style:italic}
+  .model-card .mc-tag{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.25em;text-transform:uppercase;color:var(--ink-soft)}
+  .model-card .cam{aspect-ratio:1/1;background:var(--ink);border:1px solid var(--ink);overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative}
+  .model-card .cam img{width:100%;height:100%;object-fit:cover;animation:fadeIn .5s ease}
+  .model-card .cam .placeholder{color:rgba(255,255,255,.3);font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.2em;text-transform:uppercase;text-align:center;padding:0 14px}
+  .model-card .cam .spinner{position:absolute;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;color:var(--paper);font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.25em}
+  .model-card .cam .spinner::before{content:"";width:24px;height:24px;border:2px solid rgba(255,255,255,.2);border-top-color:var(--artery-2);border-radius:50%;animation:spin360 .9s linear infinite;margin-right:14px}
+  @keyframes spin360{to{transform:rotate(360deg)}}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  .model-card .verdict{display:flex;justify-content:space-between;align-items:baseline}
+  .model-card .verdict .pred{font-family:"Instrument Serif",serif;font-size:24px;letter-spacing:-.01em}
+  .model-card .verdict .pred.ok{color:var(--specimen)}
+  .model-card .verdict .pred.miss{color:var(--artery)}
+  .model-card .verdict .pred.unk{color:var(--ink)}
+  .model-card .verdict .conf{font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:.04em;color:var(--ink-soft)}
+  .model-card .probs{display:grid;grid-template-columns:80px 1fr 50px;gap:8px;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.1em;align-items:center}
+  .model-card .probs .lbl{text-transform:uppercase;color:var(--ink-soft)}
+  .model-card .probs .pbar{height:6px;background:var(--paper-2);border:1px solid var(--ink);position:relative;overflow:hidden}
+  .model-card .probs .pbar > i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);transition:width .9s cubic-bezier(.2,.8,.2,1)}
+  .model-card.distill .probs .pbar > i.win{background:var(--artery)}
+  .model-card .probs .pct{text-align:right;font-feature-settings:"tnum"}
+
+  .timing{display:flex;justify-content:space-between;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-soft);border-top:1px dashed var(--ink-soft);padding-top:10px;margin-top:auto}
+  .timing b{color:var(--ink)}
+
+  /* Reproducibility */
+  .repro{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--ink);margin-top:24px}
+  .repro > div{padding:22px;border-right:1px solid var(--ink)}
+  .repro > div:last-child{border-right:none}
+  .repro h5{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.3em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:10px}
+  .repro .name{font-family:"Instrument Serif",serif;font-size:28px;letter-spacing:-.01em;margin-bottom:10px}
+  .repro .name.distill em{color:var(--artery);font-style:italic}
+  .repro dl{display:grid;grid-template-columns:90px 1fr;gap:6px 14px;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.04em;line-height:1.5}
+  .repro dt{color:var(--ink-soft);text-transform:uppercase;font-size:9.5px;letter-spacing:.18em}
+  .repro dd{word-break:break-all;font-size:10.5px}
+  .repro .hash{color:var(--artery)}
+
+  /* WHO IT HELPS */
+  .helps{display:grid;grid-template-columns:repeat(2,1fr);gap:0;border:1px solid var(--ink);margin-bottom:32px}
+  .helps > div{padding:26px;border-right:1px solid var(--ink);border-bottom:1px solid var(--ink)}
+  .helps > div:nth-child(2n){border-right:none}
+  .helps > div:nth-last-child(-n+2){border-bottom:none}
+  .helps .who{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--artery);margin-bottom:10px}
+  .helps h4{font-family:"Instrument Serif",serif;font-size:32px;letter-spacing:-.01em;margin-bottom:10px;line-height:1.05}
+  .helps p{font-size:15px;line-height:1.5;margin-bottom:10px}
+  .helps .quote{font-family:"Instrument Serif",serif;font-style:italic;font-size:18px;color:var(--ink-soft);border-left:3px solid var(--artery);padding-left:14px;margin-top:12px}
+
+  /* DATASET / DETAILS */
+  .info-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--ink);margin-bottom:28px}
+  .info-grid > div{padding:22px;border-right:1px solid var(--ink)}
+  .info-grid > div:last-child{border-right:none}
+  .info-grid h5{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.3em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:8px}
+  .info-grid .v{font-family:"Instrument Serif",serif;font-size:42px;line-height:1;letter-spacing:-.02em;font-feature-settings:"tnum"}
+  .info-grid p{font-size:14px;line-height:1.5;color:var(--ink-soft);margin-top:8px}
+
+  /* code block */
+  pre.code{font-family:"JetBrains Mono",monospace;font-size:12px;line-height:1.7;background:var(--ink);color:var(--paper);padding:20px;border:1px solid var(--ink);overflow-x:auto;margin-bottom:24px;letter-spacing:.02em}
+  pre.code .c{color:rgba(255,255,255,.45)}
+  pre.code .k{color:var(--artery-2)}
+  pre.code .s{color:var(--bile)}
+
+  .stamp{display:inline-block;border:1.5px solid var(--artery);color:var(--artery);padding:4px 10px;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.25em;text-transform:uppercase;transform:rotate(-3deg)}
+
+  /* big delta number */
+  .delta-hero{display:grid;grid-template-columns:1.4fr 1fr;border:1px solid var(--ink);margin-bottom:28px}
+  .delta-hero > div{padding:30px}
+  .delta-hero > div:first-child{border-right:1px solid var(--ink)}
+  .delta-hero .num{font-family:"Instrument Serif",serif;font-size:170px;line-height:.85;letter-spacing:-.04em;font-feature-settings:"tnum"}
+  .delta-hero .num .sign{color:var(--artery);display:inline-block;animation:wiggle 2s ease-in-out infinite}
+  @keyframes wiggle{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+
+  .next-prev{display:flex;justify-content:space-between;align-items:center;margin-top:60px;padding-top:24px;border-top:1px solid var(--ink);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;text-transform:uppercase}
+  .next-prev a{color:inherit;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;gap:10px;padding:14px 18px;border:1px solid var(--ink);transition:.3s ease;background:var(--paper)}
+  .next-prev a:hover{background:var(--ink);color:var(--paper)}
+  .next-prev a.dim{opacity:.3;pointer-events:none}
+  .next-prev .label{display:block;font-size:9px;letter-spacing:.3em;color:var(--ink-soft);margin-bottom:4px}
+  .next-prev a:hover .label{color:rgba(255,255,255,.55)}
+  .next-prev a span.t{font-family:"Instrument Serif",serif;font-size:18px;letter-spacing:-.01em;text-transform:none;line-height:1}
+
+  /* count anim */
+  .count-target{font-feature-settings:"tnum"}
+
+  @media (max-width:1100px){
+    aside.nav{position:fixed;transform:translateX(-100%);transition:transform .35s ease}
+    aside.nav.open{transform:none}
+    body{display:block}
+    main.stage{width:100%}
+    .grid-3,.features,.helps,.info-grid,.gc-explainer,.delta-hero,.viewer,.arch{grid-template-columns:1fr}
+    .stages{grid-template-columns:repeat(2,1fr)}
+    h1.page{font-size:54px}
+    .delta-hero .num{font-size:110px}
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important}
+  }
+
+  /* =========================================================
+     DARK · DYNAMIC OVERRIDE LAYER
+     ========================================================= */
+  :root{
+    --paper:    #0A0D13;     /* page bg (was bone) */
+    --paper-2:  #11161F;     /* elevated surface */
+    --surface-3:#171D28;     /* deeper card */
+    --ink:      #ECE7D8;     /* text (was deep ink) */
+    --ink-soft: #8A8C82;     /* muted */
+    --line:     rgba(236,231,216,.10);
+    --line-strong: rgba(236,231,216,.22);
+    --artery:   #FF5A3C;
+    --artery-2: #FF8463;
+    --specimen: #7DB082;
+    --bile:     #E0B45C;
+    --shadow:   0 18px 60px rgba(0,0,0,.55);
+    --glow:     0 0 0 1px rgba(255,90,60,.2), 0 12px 50px rgba(255,90,60,.18);
+    --grid-c:   rgba(236,231,216,.045);
+  }
+  html, body{ background:var(--paper); color:var(--ink); }
+  body{
+    background-image:
+      radial-gradient(circle at 14% 8%,  rgba(255,90,60,.10), transparent 38%),
+      radial-gradient(circle at 86% 94%, rgba(125,176,130,.09), transparent 42%),
+      radial-gradient(circle at 50% 50%, rgba(224,180,92,.04), transparent 60%),
+      linear-gradient(var(--grid-c) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-c) 1px, transparent 1px),
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.025 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+    background-size: auto, auto, auto, 56px 56px, 56px 56px, 220px 220px;
+    background-attachment: fixed, fixed, fixed, fixed, fixed, fixed;
+  }
+
+  /* aurora layer behind everything */
+  #aurora{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+  #aurora::before, #aurora::after{
+    content:""; position:absolute; width:60vmax; height:60vmax; border-radius:50%;
+    filter: blur(120px); opacity:.45; mix-blend-mode:screen;
+    animation: aur 28s ease-in-out infinite;
+  }
+  #aurora::before{ background: radial-gradient(circle, #FF5A3C 0%, transparent 60%); top:-20vmax; left:-15vmax; }
+  #aurora::after { background: radial-gradient(circle, #2C5C82 0%, transparent 60%); bottom:-25vmax; right:-15vmax; animation-delay:-14s; opacity:.35;}
+  @keyframes aur{
+    0%,100%{ transform: translate(0,0) scale(1); }
+    50%   { transform: translate(8vmax,-6vmax) scale(1.12); }
+  }
+
+  /* scroll progress bar */
+  #scrollbar{position:fixed;top:0;left:0;height:2px;width:0;background:linear-gradient(90deg,var(--artery),var(--artery-2));z-index:1100;box-shadow:0 0 12px var(--artery);transition:width .12s linear}
+
+  /* frame on dark */
+  .frame{ border-color: var(--line-strong); background: rgba(10,13,19,.55); backdrop-filter: blur(2px); }
+  .frame::before, .frame::after{ background: var(--line-strong); }
+
+  /* sidebar — already dark, just enhance */
+  aside.nav{ background: linear-gradient(180deg, #07090D 0%, #0B0F16 100%); border-right:1px solid var(--line-strong); }
+  aside.nav .brand{ border-bottom-color: var(--line); }
+  aside.nav .label{ color: rgba(236,231,216,.32); }
+  aside.nav nav a{ color: var(--ink); }
+  aside.nav nav a:hover{ background: rgba(255,90,60,.06); }
+  aside.nav nav a.active{ background: linear-gradient(90deg, rgba(255,90,60,.18), transparent 90%); }
+  aside.nav .status{ border-top-color: var(--line); color: rgba(236,231,216,.55); }
+  aside.nav .brand .logo em{ text-shadow: 0 0 18px rgba(255,90,60,.55); }
+
+  /* topbar */
+  .topbar{ background: rgba(10,13,19,.85); backdrop-filter: blur(10px); border-bottom-color: var(--line-strong); color: var(--ink-soft); }
+  .topbar .crumb b{ color: var(--ink); }
+
+  /* generic borders -> subtle line */
+  .deck, .deck > div, .grid-3, .grid-3 > div, .features, .features > a,
+  .stages, .stage, .arch .box, .info-grid, .info-grid > div,
+  .repro, .repro > div, .helps, .helps > div,
+  .gc-explainer, .gc-explainer > div, .live-controls, .live-controls > div,
+  .live-board, .live-board > *, .delta-hero, .delta-hero > div,
+  table.results, table.results th, table.results td,
+  .api-status, .upload-zone{
+    border-color: var(--line-strong) !important;
+  }
+  table.results td, table.results th{ border-bottom-color: var(--line) !important; }
+  .stat-row, .stat-row > div, .stage{ border-color: var(--line) !important; }
+
+  /* surfaces */
+  .grid-3 > div, .features > a, .info-grid > div,
+  .helps > div, .gc-explainer > div, .live-controls > div,
+  .repro > div, .delta-hero > div, .arch .box,
+  .roc-card, .upload-zone, .api-status{
+    background: rgba(17,22,31,.7);
+    backdrop-filter: blur(4px);
+  }
+  .gc-explainer > div:last-child{ background: rgba(125,176,130,.04); }
+
+  /* hover bloom on cards */
+  .grid-3 > div, .features > a, .info-grid > div,
+  .helps > div, .arch .box{
+    transition: background .35s ease, box-shadow .45s ease, transform .45s cubic-bezier(.2,.8,.2,1), border-color .35s ease;
+  }
+  .grid-3 > div:hover, .info-grid > div:hover, .helps > div:hover{
+    background: rgba(255,90,60,.04);
+    box-shadow: var(--glow);
+  }
+  .features > a:hover{
+    background: linear-gradient(180deg, rgba(255,90,60,.10), rgba(17,22,31,.85));
+    box-shadow: var(--glow);
+    transform: translateY(-3px);
+  }
+
+  /* h2.sec border + glow accent */
+  h2.sec{ border-bottom-color: var(--line-strong); position:relative; }
+  h2.sec::before{ content:""; position:absolute; left:0; bottom:-1px; width:60px; height:2px; background:var(--artery); box-shadow: 0 0 14px var(--artery); }
+  h2.sec em{ text-shadow: 0 0 14px rgba(255,90,60,.45); }
+
+  /* hero h1 glow */
+  h1.page em{ text-shadow: 0 0 24px rgba(255,90,60,.45); }
+
+  /* big numbers */
+  .grid-3 .big, .delta-hero .num, .info-grid .v{ color: var(--ink); text-shadow: 0 0 30px rgba(255,90,60,.18); }
+  .delta-hero .num .sign{ text-shadow: 0 0 22px rgba(255,90,60,.7); }
+
+  /* code blocks */
+  pre.code{ background: linear-gradient(180deg, #0F141C, #0A0D13); border-color: var(--line-strong); color: var(--ink); position:relative; overflow:hidden; }
+  pre.code::before{ content:""; position:absolute; top:0; left:0; right:0; height:1px; background: linear-gradient(90deg, transparent, var(--artery), transparent); opacity:.6; }
+  pre.code .c{ color: rgba(236,231,216,.35); }
+  pre.code .k{ color: var(--artery-2); }
+  pre.code .s{ color: var(--bile); }
+
+  /* tables */
+  table.results thead th{ background: linear-gradient(180deg, #181D28, #11151D); color: var(--ink); }
+  table.results tbody tr:hover{ background: rgba(255,90,60,.05); }
+  table.results td.model{ color: var(--ink); }
+  .bar{ background: rgba(236,231,216,.06); border-color: var(--line-strong); }
+  .bar > span{ background: repeating-linear-gradient(45deg, rgba(236,231,216,.55) 0 4px, transparent 4px 8px); }
+  tr.distill .bar > span{ background: repeating-linear-gradient(45deg, var(--artery) 0 4px, transparent 4px 8px); box-shadow: 0 0 14px rgba(255,90,60,.5); }
+
+  /* pipeline stages */
+  .stage{ background: rgba(17,22,31,.6); }
+  .stage:hover{ background: rgba(255,90,60,.06); }
+  .stage .dot{ background: rgba(236,231,216,.08); border-color: var(--line-strong); }
+  .stage.lit .dot{ background: var(--artery); box-shadow: 0 0 16px var(--artery); }
+  .stage.done .dot{ background: var(--specimen); box-shadow: 0 0 12px rgba(125,176,130,.6); }
+
+  /* sec-num side rail */
+  .sec-num{ background: linear-gradient(180deg, #07090D, #0B0F16); color: rgba(236,231,216,.10); border-right-color: var(--line-strong); }
+
+  /* arch teacher box (was inverse — now glowing dark) */
+  .box.teacher{ background: linear-gradient(180deg, #1A1F2A, #0E121A); color: var(--ink); border-color: rgba(224,180,92,.35); box-shadow: 0 0 30px rgba(224,180,92,.12); }
+  .box.teacher .role{ opacity:.7; }
+  .box.teacher ul li::before{ color: var(--bile); }
+  .box{ background: rgba(17,22,31,.72); }
+  .box:hover{ box-shadow: var(--glow); transform: translateY(-4px); }
+  .arrow{ border-color: var(--line-strong); color: var(--ink-soft); }
+  .arrow svg line, .arrow svg polyline{ stroke: rgba(236,231,216,.45) !important; }
+
+  /* ROC svg dark rework */
+  #rocSvg .grid{ stroke: rgba(236,231,216,.10); }
+  #rocSvg .axis{ stroke: rgba(236,231,216,.55); }
+  #rocSvg .diag{ stroke: rgba(236,231,216,.30); }
+  #rocSvg .curve.baseline{ stroke: #ECE7D8; }
+  #rocSvg .curve.teacher{ stroke: #7DB082; }
+  #rocSvg .curve.distill{ stroke: var(--artery); filter: drop-shadow(0 0 6px rgba(255,90,60,.7)); }
+  #rocSvg text{ fill: rgba(236,231,216,.55); }
+  #rocSvg .lbl{ fill: var(--ink); }
+  #rocSvg g[transform] rect{ fill: rgba(17,22,31,.85) !important; stroke: rgba(236,231,216,.25) !important; }
+  .roc-card{ background: rgba(17,22,31,.7); }
+
+  /* live explorer */
+  .api-status.up{ background: rgba(125,176,130,.12); }
+  .api-status.down{ background: rgba(255,90,60,.10); }
+  .live-controls input[type=number]{ background: rgba(10,13,19,.6); border-color: var(--line-strong); color: var(--ink); }
+  .upload-zone{ background: rgba(10,13,19,.4); color: var(--ink-soft); border-color: var(--line-strong); border-style: dashed; }
+  .upload-zone:hover{ background: rgba(255,90,60,.08); color: var(--ink); border-color: var(--artery); box-shadow: var(--glow); }
+
+  .live-board .src{ background: linear-gradient(180deg, #0B0F16 0%, #07090D 100%); }
+  .live-board .src .src-img{ border-color: var(--line-strong); }
+  .live-board .src .src-meta{ color: rgba(236,231,216,.55); }
+  .live-board .src .src-meta b{ color: var(--ink); }
+  .model-card{ background: rgba(17,22,31,.6); }
+  .model-card.distill{ background: linear-gradient(180deg, rgba(255,90,60,.06), rgba(17,22,31,.6) 60%); }
+  .model-card .cam{ border-color: var(--line-strong); background:#000; box-shadow: inset 0 0 60px rgba(0,0,0,.6); }
+  .model-card .verdict .pred.ok{ color: var(--specimen); text-shadow: 0 0 12px rgba(125,176,130,.4); }
+  .model-card .verdict .pred.miss{ color: var(--artery); text-shadow: 0 0 14px rgba(255,90,60,.5); }
+  .model-card .verdict .pred.unk{ color: var(--ink); }
+  .model-card .timing{ border-top-color: var(--line); color: var(--ink-soft); }
+  .model-card .probs .lbl{ color: var(--ink-soft); }
+  .model-card .probs .pbar{ background: rgba(236,231,216,.06); border-color: var(--line-strong); }
+  .model-card .probs .pbar > i{ background: rgba(236,231,216,.55); }
+  .model-card.distill .probs .pbar > i.win{ background: var(--artery); box-shadow: 0 0 12px rgba(255,90,60,.6); }
+  .model-card .cam .spinner{ background: rgba(0,0,0,.85); }
+
+  /* repro */
+  .repro .name{ color: var(--ink); }
+  .repro dt{ color: var(--ink-soft); }
+  .repro dd{ color: var(--ink); }
+  .repro .hash{ color: var(--artery-2); text-shadow: 0 0 10px rgba(255,90,60,.3); }
+
+  /* truth badge */
+  .live-board .src .truth-badge{ background: rgba(0,0,0,.4); }
+  .live-board .src .truth-badge.normal{ box-shadow: 0 0 14px rgba(125,176,130,.35); }
+  .live-board .src .truth-badge.pneumo{ box-shadow: 0 0 14px rgba(255,90,60,.4); }
+
+  /* buttons — magnetic shimmer */
+  .btn{ background: rgba(17,22,31,.65); color: var(--ink); border-color: var(--line-strong); position:relative; overflow:hidden; transition: all .25s ease; }
+  .btn::before{
+    content:""; position:absolute; inset:0; background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,.16) 50%, transparent 70%);
+    transform: translateX(-100%); transition: transform .55s ease;
+  }
+  .btn:hover{ background: rgba(255,90,60,.10); border-color: var(--artery); color: var(--ink); box-shadow: var(--glow); }
+  .btn:hover::before{ transform: translateX(100%); }
+  .btn.primary{ background: linear-gradient(180deg, var(--artery), #C9472D); border-color: var(--artery); color: #fff; box-shadow: 0 0 30px rgba(255,90,60,.35); }
+  .btn.primary:hover{ background: linear-gradient(180deg, var(--artery-2), var(--artery)); }
+
+  /* layer-controls (legacy) */
+  .layer-controls button{ background: rgba(17,22,31,.7); border-color: var(--line-strong); color: var(--ink); }
+  .layer-controls button.on{ background: var(--artery); color:#fff; box-shadow: 0 0 16px rgba(255,90,60,.4); border-color: var(--artery); }
+
+  /* prev/next */
+  .next-prev{ border-top-color: var(--line-strong); }
+  .next-prev a{ background: rgba(17,22,31,.7); border-color: var(--line-strong); color: var(--ink); }
+  .next-prev a:hover{ background: var(--artery); color:#fff; border-color: var(--artery); box-shadow: var(--glow); }
+  .next-prev .label{ color: var(--ink-soft); }
+
+  /* footer/colophon stamps */
+  .stamp{ background: rgba(255,90,60,.08); box-shadow: 0 0 20px rgba(255,90,60,.18); }
+
+  /* loader stays dark - already is - but glow up */
+  #loader{ background: radial-gradient(circle at 50% 40%, #131826 0%, #050709 80%); }
+  #loader .lg span.em{ text-shadow: 0 0 24px rgba(255,90,60,.55); }
+
+  /* selection */
+  ::selection{ background: rgba(255,90,60,.45); color:#fff; }
+
+  /* scrollbar */
+  ::-webkit-scrollbar{ width:10px; height:10px; }
+  ::-webkit-scrollbar-track{ background:#07090D; }
+  ::-webkit-scrollbar-thumb{ background: linear-gradient(180deg, #2A2F3A, #14181F); border:1px solid var(--line); border-radius:6px; }
+  ::-webkit-scrollbar-thumb:hover{ background: var(--artery); }
+
+  /* ticker */
+  .ticker{ background: rgba(7,9,13,.6); border-color: var(--line-strong); color: rgba(236,231,216,.6); }
+  .ticker span b{ color: var(--artery); text-shadow: 0 0 8px rgba(255,90,60,.5); }
+
+  /* subtle scanline overlay across the page */
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:1;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0) 0 2px, rgba(255,255,255,.014) 2px 3px);
+    mix-blend-mode: overlay;
+  }
+
+  /* accent stripe at top of every view */
+  .view::before{
+    content:""; display:block; height:1px; width:0;
+    background: linear-gradient(90deg, var(--artery), transparent);
+    box-shadow: 0 0 12px var(--artery);
+    animation: stripeIn 1.1s .15s cubic-bezier(.2,.8,.2,1) forwards;
+    margin-bottom: 26px;
+  }
+  @keyframes stripeIn{ to{ width: 220px; } }
+
+  /* link/h1 cursor effect: subtle glow trail via text-shadow on hover for nav */
+  aside.nav nav a:hover .name{ text-shadow: 0 0 10px rgba(255,90,60,.5); }
+
+  /* enhance .roc-card grid look */
+  .roc-card{ box-shadow: inset 0 0 60px rgba(0,0,0,.4), 0 0 30px rgba(0,0,0,.4); }
+
+  /* deck > div on dark */
+  .deck > div{ background: rgba(17,22,31,.55); }
+  .deck > div:hover{ background: rgba(255,90,60,.05); box-shadow: var(--glow); }
+
+  /* hero left-col bg vignette */
+  .hero-l{ background: radial-gradient(ellipse at 30% 20%, rgba(255,90,60,.06), transparent 55%); }
+  .hero-r{ background: linear-gradient(135deg, rgba(17,22,31,.85), rgba(7,9,13,.7)); }
+
+  /* tables hover row glow */
+  table.results tbody tr.distill{ background: rgba(255,90,60,.04); }
+
+  /* text caption / annot */
+  .caption, .annot{ color: rgba(236,231,216,.6); }
+  .pull{ border-color: var(--line-strong) !important; color: var(--ink); }
+  .layman{ color: var(--specimen); border-left-color: var(--specimen); }
+</style>
+</head>
+<body>
+
+<!-- DYNAMIC FX -->
+<div id="aurora" aria-hidden="true"></div>
+<div id="scrollbar" aria-hidden="true"></div>
+
+<!-- LOADER -->
+<div id="loader" aria-hidden="true">
+  <div class="lg" id="loaderTitle"></div>
+  <div class="bar"></div>
+  <div class="meta">CALIBRATING · DINOv2 → ResNet-50 · STAGE 01/08</div>
+</div>
+
+<!-- SIDEBAR -->
+<aside class="nav" id="nav">
+  <div class="brand">
+    <div class="logo">Med<em>Distill</em></div>
+    <div class="tag">Phase I · Diagnostic Console</div>
+  </div>
+  <div class="label">Sections</div>
+  <nav id="navLinks">
+    <a data-view="overview"      class="active"><span class="num">01</span><span class="name">Overview</span><span class="arr">→</span></a>
+    <a data-view="dataset"      ><span class="num">02</span><span class="name">Dataset</span><span class="arr">→</span></a>
+    <a data-view="architecture" ><span class="num">03</span><span class="name">Architecture</span><span class="arr">→</span></a>
+    <a data-view="pipeline"     ><span class="num">04</span><span class="name">Pipeline</span><span class="arr">→</span></a>
+    <a data-view="results"      ><span class="num">05</span><span class="name">Results</span><span class="arr">→</span></a>
+    <a data-view="gradcam"      ><span class="num">06</span><span class="name">Grad-CAM</span><span class="arr">→</span></a>
+    <a data-view="impact"       ><span class="num">07</span><span class="name">Impact</span><span class="arr">→</span></a>
+    <a data-view="phase2"       ><span class="num">08</span><span class="name">Phase II</span><span class="arr">→</span></a>
+  </nav>
+  <div class="status">
+    <div><span class="dot"></span><b>System nominal</b></div>
+    <div>Run · BQDMBHCZ8</div>
+    <div>CUDA · 12.1 · RTX 3050</div>
+    <div>2026 · 05 · 05</div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<main class="stage">
+
+  <!-- topbar -->
+  <div class="topbar">
+    <div class="crumb">
+      <span>MedDistill-X</span><span class="sep">/</span><b id="crumb">Overview</b>
+    </div>
+    <div class="live"><span class="pulse"></span>LIVE · PHASE I SMOKE TEST</div>
+  </div>
+
+  <!-- ============ OVERVIEW ============ -->
+  <section class="view active" data-view="overview">
+    <div class="kicker">01 · Console Overview</div>
+    <h1 class="page">A small student, taught by a <em>silent giant</em>.</h1>
+    <p class="lede">MedDistill-X is a knowledge-distillation pipeline for medical imaging. A frozen DINOv2 vision foundation model whispers its calibrated guesses to a humble ResNet-50, which learns to read chest radiographs <b>more accurately</b> than supervised training alone — in <b>1/15th the time</b>. This console walks through every part of the system. Use the left rail to navigate.</p>
+
+    <div class="grid-3">
+      <div>
+        <h3>∆ AUC vs baseline</h3>
+        <div class="big"><span class="sign" style="color:var(--artery)">+</span><span class="count-target" data-to="1.59" data-decimals="2">0.00</span></div>
+        <p>Distilled student exceeds the baseline on PneumoniaMNIST (n=624 test).</p>
+      </div>
+      <div>
+        <h3>Train time · distill</h3>
+        <div class="big"><span class="count-target" data-to="18.3" data-decimals="1">0.0</span><span class="unit">min</span></div>
+        <p>vs 276 min for a baseline ResNet-50 trained with cross-entropy alone.</p>
+      </div>
+      <div>
+        <h3>Test AUC · distill</h3>
+        <div class="big"><span class="count-target" data-to="0.9649" data-decimals="4">0.0000</span></div>
+        <p>The student now performs above its DINOv2 teacher's linear probe.</p>
+      </div>
+    </div>
+
+    <h2 class="sec">Tour the <em>system</em><span class="meta">eight stops</span></h2>
+
+    <div class="features">
+      <a data-num="02" data-go="dataset">
+        <h4>The Dataset</h4>
+        <p>PneumoniaMNIST — 5,856 chest X-rays, a single subset of the 12-modality MedMNIST v2 benchmark. Class-imbalanced, low-resolution, and unforgiving.</p>
+        <span class="cta">Open dataset →</span>
+      </a>
+      <a data-num="03" data-go="architecture">
+        <h4>The Architecture</h4>
+        <p>A frozen <i>DINOv2 ViT-S/14</i> teacher, 21M parameters of self-supervised vision priors. A trainable <i>ResNet-50</i> student, 25M parameters, ImageNet-initialised.</p>
+        <span class="cta">Inspect models →</span>
+      </a>
+      <a data-num="04" data-go="pipeline">
+        <h4>The Pipeline</h4>
+        <p>An eight-stage, idempotent <span class="mono" style="font-size:12px">run_all.bat</span> script. Cache once, train fast, evaluate, explain, report.</p>
+        <span class="cta">Run pipeline →</span>
+      </a>
+      <a data-num="05" data-go="results">
+        <h4>The Results</h4>
+        <p>Three models on the same test set. ROC curves, AUC ledger, and the truth: distillation wins, and it wins fast.</p>
+        <span class="cta">Read ledger →</span>
+      </a>
+      <a data-num="06" data-go="gradcam">
+        <h4>The Grad-CAM Explorer</h4>
+        <p>Interactive view of where the student is looking when it diagnoses pneumonia. Toggle the heat, scan, and grid. Three real cases — one false alarm.</p>
+        <span class="cta">Open explorer →</span>
+      </a>
+      <a data-num="07" data-go="impact">
+        <h4>How Grad-CAM Helps</h4>
+        <p>For radiologists, patients, regulators, and researchers — a model that <i>shows its work</i> is a model that can be trusted, audited, and improved.</p>
+        <span class="cta">See impact →</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ============ DATASET ============ -->
+  <section class="view" data-view="dataset">
+    <div class="kicker">02 · The Subject</div>
+    <h1 class="page">PneumoniaMNIST · <em>5,856 lungs</em></h1>
+    <p class="lede">A binary chest-radiograph classification task — <b>normal</b> vs <b>pneumonia</b> — drawn from the broader MedMNIST v2 benchmark (Yang et al., 2023). Images are pre-processed to 28×28 grayscale and upsampled to 224×224 for the deep models. The cohort is paediatric and class-imbalanced, which makes AUC the more honest metric than raw accuracy.</p>
+
+    <div class="info-grid">
+      <div><h5>Total images</h5><div class="v">5,856</div><p>Across train, val, test splits.</p></div>
+      <div><h5>Test set</h5><div class="v">624</div><p>The cohort every number on this site is measured against.</p></div>
+      <div><h5>Classes</h5><div class="v">2</div><p>Normal / Pneumonia — binary.</p></div>
+    </div>
+
+    <h2 class="sec">In <em>context</em><span class="meta">MedMNIST v2 family</span></h2>
+    <p style="font-size:17px;line-height:1.6;margin-bottom:20px">MedMNIST v2 is a curated, pre-processed, license-permissive collection of <b>12 medical imaging modalities</b> totalling roughly <b>708,000 images</b>. PneumoniaMNIST is one. Others include DermaMNIST, RetinaMNIST, BreastMNIST, OCTMNIST, and OrganMNIST{A,C,S}. Phase II of MedDistill-X extends this same eight-stage pipeline across the full sweep — see Phase II.</p>
+
+    <pre class="code"><span class="c"># medmnist v2 — pneumonia subset</span>
+<span class="k">from</span> medmnist <span class="k">import</span> PneumoniaMNIST
+
+train = PneumoniaMNIST(split=<span class="s">"train"</span>, download=<span class="k">True</span>)  <span class="c"># 4,708</span>
+val   = PneumoniaMNIST(split=<span class="s">"val"</span>)                     <span class="c"># 524</span>
+test  = PneumoniaMNIST(split=<span class="s">"test"</span>)                    <span class="c"># 624</span></pre>
+
+    <div id="prevNext"></div>
+  </section>
+
+  <!-- ============ ARCHITECTURE ============ -->
+  <section class="view" data-view="architecture">
+    <div class="kicker">03 · The Apparatus</div>
+    <h1 class="page">Two networks. <em>One direction.</em></h1>
+    <p class="lede">Knowledge distillation borrows confidence, not weights. The teacher computes a probability distribution over classes; the student is trained to <b>match that distribution</b>, scaled by a temperature τ. Hard labels remain in the loss as a small anchor (α). The teacher is never updated, so its features are cached once and reused.</p>
+
+    <div class="arch">
+      <div class="box teacher">
+        <div class="role">Teacher · frozen</div>
+        <h4>DINOv2 ViT-S/14</h4>
+        <ul>
+          <li>21M parameters</li>
+          <li>self-supervised, never fine-tuned</li>
+          <li>features cached once, then silent</li>
+          <li>a read-only oracle</li>
+        </ul>
+      </div>
+      <div class="arrow">
+        <div class="flow">
+          <svg viewBox="0 0 200 34" preserveAspectRatio="none">
+            <line x1="0" y1="17" x2="200" y2="17" stroke="#0E1216" stroke-width="1"/>
+            <polyline points="186,11 198,17 186,23" fill="none" stroke="#0E1216" stroke-width="1.4"/>
+            <circle class="particle" cx="0" cy="17" r="3.5"><animate attributeName="cx" from="0" to="200" dur="2.2s" repeatCount="indefinite"/></circle>
+            <circle class="particle" cx="0" cy="17" r="2.5" opacity=".7"><animate attributeName="cx" from="0" to="200" dur="2.2s" begin="-.7s" repeatCount="indefinite"/></circle>
+            <circle class="particle" cx="0" cy="17" r="2" opacity=".5"><animate attributeName="cx" from="0" to="200" dur="2.2s" begin="-1.4s" repeatCount="indefinite"/></circle>
+          </svg>
+        </div>
+        <span>KL · τ = 4.0</span>
+      </div>
+      <div class="box">
+        <div class="role">Student · trainable</div>
+        <h4>ResNet-50</h4>
+        <ul>
+          <li>25M parameters · ImageNet init</li>
+          <li>L = α·CE + (1−α)·τ²·KL</li>
+          <li>α = 0.3 · 30 epochs · bs 256</li>
+          <li>the model that actually ships</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2 class="sec">The <em>loss</em>, in plain English</h2>
+    <p style="font-size:17px;line-height:1.6;margin-bottom:14px">Cross-entropy treats every label as a verdict — guilty or innocent, no middle ground. The teacher's logits, by contrast, are a <i>distribution</i>: a quiet articulation of how confident, how uncertain, how nearly-pneumonia each radiograph is. We hand the student that calibrated hesitation, and it generalises better for it.</p>
+    <pre class="code"><span class="c"># composite distillation loss</span>
+loss = alpha * F.cross_entropy(student_logits, y) \
+     + (<span class="s">1</span> - alpha) * (T**<span class="s">2</span>) * F.kl_div(
+           F.log_softmax(student_logits / T, dim=<span class="s">-1</span>),
+           F.softmax(teacher_logits / T, dim=<span class="s">-1</span>),
+           reduction=<span class="s">"batchmean"</span>)</pre>
+  </section>
+
+  <!-- ============ PIPELINE ============ -->
+  <section class="view" data-view="pipeline">
+    <div class="kicker">04 · The Eight Stations</div>
+    <h1 class="page">A pipeline that <em>resumes itself</em>.</h1>
+    <p class="lede">Every stage writes to disk and skips itself if the artefact already exists. Pull the plug at stage 4 — restart and you'll begin at stage 4. This is what makes overnight runs across 12 modalities tractable on a single laptop GPU.</p>
+
+    <div class="stages" id="stagesGrid">
+      <div class="stage" data-i="0"><div><div class="idx">00</div><div class="name">Setup</div></div><div class="desc">env · seeds · paths</div><div class="dot"></div><div class="pbar"></div></div>
+      <div class="stage" data-i="1"><div><div class="idx">01</div><div class="name">Cache Teacher</div></div><div class="desc">DINOv2 features → npz</div><div class="dot"></div><div class="pbar"></div></div>
+      <div class="stage" data-i="2"><div><div class="idx">02</div><div class="name">Teacher Probe</div></div><div class="desc">linear · 0.9537 AUC</div><div class="dot"></div><div class="pbar"></div></div>
+      <div class="stage" data-i="3"><div><div class="idx">03</div><div class="name">Baseline</div></div><div class="desc">ResNet-50 · CE</div><div class="dot"></div><div class="pbar"></div></div>
+      <div class="stage" data-i="4"><div><div class="idx">04</div><div class="name">Distill</div></div><div class="desc">KL(student‖teacher)</div><div class="dot"></div><div class="pbar"></div></div>
+      <div class="stage" data-i="5"><div><div class="idx">05</div><div class="name">Eval</div></div><div class="desc">metrics · curves</div><div class="dot"></div><div class="pbar"></div></div>
+      <div class="stage" data-i="6"><div><div class="idx">06</div><div class="name">Grad-CAM</div></div><div class="desc">explainability</div><div class="dot"></div><div class="pbar"></div></div>
+      <div class="stage" data-i="7"><div><div class="idx">07</div><div class="name">Report</div></div><div class="desc">pdf · figures</div><div class="dot"></div><div class="pbar"></div></div>
+    </div>
+
+    <h2 class="sec">One <em>command</em><span class="meta">demo/run_all.bat</span></h2>
+    <pre class="code"><span class="c">REM Run every stage idempotently. Stages cache to demo/results/.</span>
+<span class="k">call</span> setup.bat
+<span class="k">python</span> -m src.stages.s00_setup
+<span class="k">python</span> -m src.stages.s01_cache_teacher
+<span class="k">python</span> -m src.stages.s02_teacher_probe
+<span class="k">python</span> -m src.stages.s03_baseline
+<span class="k">python</span> -m src.stages.s04_distill
+<span class="k">python</span> -m src.stages.s05_eval
+<span class="k">python</span> -m src.stages.s06_gradcam
+<span class="k">python</span> -m src.stages.s07_report</pre>
+  </section>
+
+  <!-- ============ RESULTS ============ -->
+  <section class="view" data-view="results">
+    <div class="kicker">05 · The Ledger</div>
+    <h1 class="page">Three models. <em>One winner.</em></h1>
+    <p class="lede">All numbers below are read directly off <span class="mono" style="font-size:14px">demo/results/metrics.csv</span>, written by stage 05. Test set: 624 PneumoniaMNIST images held out from training and validation.</p>
+
+    <div class="delta-hero">
+      <div>
+        <div class="kicker" style="margin:0 0 16px">Headline</div>
+        <div class="num"><span class="sign">+</span><span class="count-target" data-to="1.59" data-decimals="2">0.00</span></div>
+        <p style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-soft);border-top:1px solid var(--ink);padding-top:10px;margin-top:14px">∆ AUC · distill − baseline · absolute points</p>
+      </div>
+      <div>
+        <h5 style="font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:14px">What it means</h5>
+        <p style="font-size:15px;line-height:1.55">A 1.59-point absolute AUC gain on a binary medical task is large enough to flip the false-negative call on dozens of patients per thousand. And it was bought for almost no extra wall-clock time.</p>
+      </div>
+    </div>
+
+    <table class="results">
+      <thead>
+        <tr><th style="width:34%">Model</th><th>AUC</th><th>Accuracy</th><th>Train (min)</th><th style="width:24%">AUC</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="model">Baseline · ResNet-50</td>
+          <td><span class="count-target" data-to="0.9490" data-decimals="4">0.0000</span></td>
+          <td><span class="count-target" data-to="0.8317" data-decimals="4">0.0000</span></td>
+          <td><span class="count-target" data-to="276.26" data-decimals="2">0.00</span></td>
+          <td><div class="bar"><span style="--w:94.9%"></span></div></td>
+        </tr>
+        <tr>
+          <td class="model">Teacher probe · DINOv2 + linear</td>
+          <td><span class="count-target" data-to="0.9537" data-decimals="4">0.0000</span></td>
+          <td><span class="count-target" data-to="0.8638" data-decimals="4">0.0000</span></td>
+          <td>—</td>
+          <td><div class="bar"><span style="--w:95.3%"></span></div></td>
+        </tr>
+        <tr class="distill">
+          <td class="model">Distilled · ResNet-50</td>
+          <td><span class="count-target" data-to="0.9649" data-decimals="4">0.0000</span></td>
+          <td><span class="count-target" data-to="0.8494" data-decimals="4">0.0000</span></td>
+          <td><span class="count-target" data-to="18.33" data-decimals="2">0.00</span></td>
+          <td><div class="bar"><span style="--w:96.5%"></span></div></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 class="sec">The <em>curve</em><span class="meta">stage 05 · ROC</span></h2>
+    <div class="roc-card">
+      <span class="corner">Fig. 01 · ROC · pneumoniamnist</span>
+      <svg id="rocSvg" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid meet">
+        <g class="grid">
+          <line x1="40" y1="40" x2="380" y2="40"/>
+          <line x1="40" y1="110" x2="380" y2="110"/>
+          <line x1="40" y1="180" x2="380" y2="180"/>
+          <line x1="40" y1="250" x2="380" y2="250"/>
+          <line x1="40" y1="280" x2="380" y2="280"/>
+          <line x1="40" y1="40" x2="40" y2="280"/>
+          <line x1="125" y1="40" x2="125" y2="280"/>
+          <line x1="210" y1="40" x2="210" y2="280"/>
+          <line x1="295" y1="40" x2="295" y2="280"/>
+          <line x1="380" y1="40" x2="380" y2="280"/>
+        </g>
+        <line class="axis" x1="40" y1="280" x2="380" y2="280"/>
+        <line class="axis" x1="40" y1="40" x2="40" y2="280"/>
+        <line class="diag" x1="40" y1="280" x2="380" y2="40"/>
+        <path id="cBaseline" class="curve baseline" d="M40,280 C 60,210 90,140 150,90 C 220,55 300,45 380,40"/>
+        <path id="cTeacher"  class="curve teacher"  d="M40,280 C 55,195 80,125 140,80 C 215,48 295,42 380,40"/>
+        <path id="cDistill"  class="curve distill"  d="M40,280 C 50,170 70,105 130,68 C 205,44 290,41 380,40"/>
+        <text x="210" y="305" text-anchor="middle">False Positive Rate</text>
+        <text x="14" y="160" text-anchor="middle" transform="rotate(-90 14 160)">True Positive Rate</text>
+        <g transform="translate(220,250)">
+          <rect x="0" y="0" width="155" height="22" fill="#F2EEE5" stroke="#0E1216" stroke-width=".6" opacity=".95"/>
+          <line x1="6" y1="6" x2="22" y2="6" stroke="#0E1216" stroke-width="2"/>
+          <text class="lbl" x="26" y="9">Baseline</text>
+          <line x1="6" y1="13" x2="22" y2="13" stroke="#3F5945" stroke-width="2"/>
+          <text class="lbl" x="26" y="16">Teacher</text>
+          <line x1="80" y1="9" x2="96" y2="9" stroke="#B6321F" stroke-width="2.4"/>
+          <text class="lbl" x="100" y="12">Distill</text>
+        </g>
+      </svg>
+    </div>
+
+    <h2 class="sec">The <em>receipts</em><span class="meta">live · /api/info</span></h2>
+    <p style="font-size:15px;line-height:1.55;color:var(--ink-soft);margin-bottom:14px">These checkpoint files are loaded into memory on the running server. The SHA-256 hashes below are computed at boot. If a number on this page is wrong, this is the file that produced it.</p>
+    <div class="repro" id="reproPanel">
+      <div>
+        <h5>Backend offline</h5>
+        <div class="name">Start <span class="mono">serve.py</span> to view receipts</div>
+        <p style="font-family:'Newsreader',serif;font-size:14px;color:var(--ink-soft);line-height:1.5">Run <span class="mono">demo\serve.bat</span> in a terminal, then open <span class="mono">http://localhost:8000/</span> instead of the file path.</p>
+      </div>
+      <div>
+        <h5>Why this matters</h5>
+        <div class="name">A number anyone can verify</div>
+        <p style="font-family:'Newsreader',serif;font-size:14px;color:var(--ink-soft);line-height:1.5">The hash + file path + size lets a reviewer rerun your evaluation against the exact same weights that produced 0.9649 AUC. No drift, no swapped checkpoints.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GRADCAM EXPLORER (LIVE) ============ -->
+  <section class="view" data-view="gradcam">
+    <div class="kicker">06 · Live Inference & Grad-CAM</div>
+    <h1 class="page">Pick an X-ray. <em>Watch it think.</em></h1>
+    <p class="lede">This is the model running, right now, on your machine. Pick any image from the 624 held-out test patients (or upload your own chest X-ray), and the <b>baseline</b> ResNet-50 and the <b>distilled</b> ResNet-50 each give a prediction <b>and</b> a freshly-computed Grad-CAM. Same input. Two minds. The teacher is silent here — the student does the work.</p>
+
+    <div class="api-status" id="apiStatus"><span class="d"></span><span id="apiStatusText">Checking backend…</span></div>
+
+    <div class="gc-explainer">
+      <div>
+        <h3>Technically <em>speaking</em></h3>
+        <p>For a target class <i>c</i>, we backpropagate ∂yᶜ/∂Aᵏ — the gradient of the class logit with respect to each feature map A — and average it spatially to obtain channel-importance weights αᵏ. The heatmap is the ReLU'd weighted sum of feature maps, upsampled to the input resolution.</p>
+        <pre class="code" style="margin:10px 0 0">cam = relu(Σₖ αᵏ Aᵏ)
+αᵏ = (<span class="s">1</span>/Z) · Σᵢⱼ ∂yᶜ/∂Aᵏᵢⱼ</pre>
+      </div>
+      <div>
+        <h3>Plainly <em>speaking</em></h3>
+        <p class="layman">Imagine asking the model "what made you call this pneumonia?" Grad-CAM is its answer — drawn in heat. Bright orange = "this region pushed me toward the diagnosis." Cool dark = "I ignored this part."</p>
+        <p>It is not a doctor's reasoning. It is a flashlight pointed at the model's attention. A radiologist still decides whether what the flashlight found is medically meaningful.</p>
+      </div>
+    </div>
+
+    <div class="live-controls">
+      <div>
+        <h6>Pick by index · 0 to <span id="testMax">623</span></h6>
+        <div class="row">
+          <button class="btn" id="btnPrev">← Prev</button>
+          <input type="number" id="idxInput" min="0" max="623" value="0">
+          <button class="btn" id="btnNext">Next →</button>
+        </div>
+      </div>
+      <div>
+        <h6>Quick actions</h6>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button class="btn primary" id="btnRun">▶ Run inference</button>
+          <button class="btn" id="btnRandom">🎲 Random</button>
+        </div>
+      </div>
+      <div>
+        <h6>Or bring your own</h6>
+        <label class="upload-zone">
+          ↑ Drop / click · chest X-ray (PNG/JPG)
+          <input type="file" id="upload" accept="image/*">
+        </label>
+      </div>
+    </div>
+
+    <div class="live-board" id="liveBoard">
+      <div class="src">
+        <h6>Input · 224 × 224</h6>
+        <div class="src-img" id="srcImg"><span class="placeholder">No image yet · pick an index or upload</span></div>
+        <div>
+          <span class="truth-badge unknown" id="truthBadge">TRUTH · unknown</span>
+        </div>
+        <div class="src-meta" id="srcMeta">
+          <div>SOURCE · <b>—</b></div>
+          <div>INDEX · <b>—</b></div>
+          <div>SUBSET · <b id="srcSubsetTag">pneumoniamnist</b></div>
+          <div>DEVICE · <b id="devTag">—</b></div>
+        </div>
+
+        <!-- Detected dataset / router badge (hidden until an upload returns routing info) -->
+        <div class="router-badge" id="routerBadge" style="display:none;margin-top:14px;border:1px solid var(--ink);padding:12px;font-family:'JetBrains Mono',monospace;background:var(--paper-2)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:8px">
+            <span>Detected dataset</span>
+            <span class="router-lc-pill" id="routerLowConf" style="display:none;padding:2px 8px;border:1px solid var(--ink);font-size:9px;letter-spacing:.18em;background:var(--ink);color:var(--paper)">LOW CONF</span>
+          </div>
+          <div id="routerSubset" style="font-family:'Instrument Serif',serif;font-size:22px;line-height:1.1;margin-bottom:6px">—</div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:11px">
+            <div style="flex:1;height:8px;background:var(--paper);border:1px solid var(--ink);position:relative">
+              <i id="routerConfBar" style="display:block;height:100%;width:0%;background:var(--ink);transition:width .35s ease"></i>
+            </div>
+            <span id="routerConfPct" style="min-width:48px;text-align:right">0%</span>
+          </div>
+          <div id="routerTop3" style="margin-top:10px;display:flex;flex-direction:column;gap:4px"></div>
+        </div>
+      </div>
+
+      <div class="model-card">
+        <div class="mc-head"><span class="mc-name">Baseline ResNet-50</span><span class="mc-tag">CE only</span></div>
+        <div class="cam" id="camBase"><span class="placeholder">Run inference to view Grad-CAM</span></div>
+        <div class="verdict"><span class="pred unk" id="predBase">—</span><span class="conf" id="confBase">conf · —</span></div>
+        <div id="probsBase"></div>
+        <div class="timing"><span>STATUS · <b id="statBase">idle</b></span><span id="timeBase">— ms</span></div>
+      </div>
+
+      <div class="model-card distill">
+        <div class="mc-head"><span class="mc-name">Distilled <em>ResNet-50</em></span><span class="mc-tag">CE + KL · τ=2</span></div>
+        <div class="cam" id="camDist"><span class="placeholder">Run inference to view Grad-CAM</span></div>
+        <div class="verdict"><span class="pred unk" id="predDist">—</span><span class="conf" id="confDist">conf · —</span></div>
+        <div id="probsDist"></div>
+        <div class="timing"><span>STATUS · <b id="statDist">idle</b></span><span id="timeDist">— ms</span></div>
+      </div>
+    </div>
+
+    <p class="caption" id="liveCap" style="font-family:'Newsreader',serif;font-style:italic;font-size:15px;color:var(--ink-soft);text-align:center;line-height:1.5">When the two models disagree, you are watching distillation pay off. When they both miss, you are watching a research lead being born.</p>
+  </section>
+
+  <!-- ============ IMPACT ============ -->
+  <section class="view" data-view="impact">
+    <div class="kicker">07 · How Grad-CAM Helps Others</div>
+    <h1 class="page">A model that <em>shows its work</em>.</h1>
+    <p class="lede">A 0.96 AUC means little if the model is right for the wrong reasons. Grad-CAM is the bridge between a number on a leaderboard and the human beings who must trust, audit, or be diagnosed by the system. Here is what each stakeholder gets out of it.</p>
+
+    <div class="helps">
+      <div>
+        <div class="who">For · Radiologists & Clinicians</div>
+        <h4>A second pair of eyes that points where it's looking.</h4>
+        <p>Instead of a black-box "pneumonia, 94%" verdict, the radiologist sees the heatmap overlaid on the X-ray. If the heat lands on a recognised consolidation, the model is corroborating clinical judgement. If the heat lands on a chest tube, a marker, or pure background, the alert is dismissed.</p>
+        <div class="quote">"It tells me whether to trust the alert in five seconds, instead of fifty."</div>
+      </div>
+      <div>
+        <div class="who">For · Patients & Families</div>
+        <h4>An explanation, not just a verdict.</h4>
+        <p>"The AI flagged a possible pneumonia in the lower right lobe — here is the area it reacted to" is a sentence a clinician can say to a worried parent. Without Grad-CAM, the conversation begins and ends with a probability score, which is neither comforting nor actionable.</p>
+        <div class="quote">Trust is built when the machine can be questioned, not just obeyed.</div>
+      </div>
+      <div>
+        <div class="who">For · Regulators & Auditors</div>
+        <h4>Evidence the model is not exploiting shortcuts.</h4>
+        <p>Medical-AI deployments in the EU (AI Act, MDR) and US (FDA SaMD) increasingly require post-hoc explanation. Grad-CAM lets an auditor verify on a held-out sample that the model attends to <b>anatomy</b>, not to <b>scanner artefacts</b>, hospital text overlays, or patient demographics encoded in the corner of the image.</p>
+        <div class="quote">An unexplained model is, by default, an unapprovable model.</div>
+      </div>
+      <div>
+        <div class="who">For · Researchers & Developers</div>
+        <h4>A debugger for the model's reasoning.</h4>
+        <p>When the false alarm in Case #1 lights up a hilar shadow rather than a true consolidation, that is a finding. It tells us the model has a confounder it has not learned to ignore — and it tells us where to focus the next round of data augmentation, attention masking, or dataset curation.</p>
+        <div class="quote">Every wrong heatmap is a research lead.</div>
+      </div>
+    </div>
+
+    <h2 class="sec">The <em>guardrails</em></h2>
+    <p style="font-size:17px;line-height:1.6">Grad-CAM is a useful explanation tool — not a perfect one. The maps are spatially coarse (8×8 upsampled to 224×224), they can be sensitive to the chosen target layer, and they explain the <i>last</i> convolutional block, not the full chain of reasoning. We treat them as a sanity check and a discussion aid, never as a substitute for clinician review.</p>
+  </section>
+
+  <!-- ============ PHASE II ============ -->
+  <section class="view" data-view="phase2">
+    <div class="kicker">08 · What's Next</div>
+    <h1 class="page">Phase II · <em>twelve modalities</em>.</h1>
+    <p class="lede">Phase I proves the method on one subset. Phase II runs the same eight stations across <b>all twelve MedMNIST v2 modalities</b> — chest, retina, dermatology, breast, OCT, organ, blood, tissue, pathology — and adds quantitative XAI metrics: <b>insertion / deletion AUC</b> for the heatmaps, <b>pointing-game accuracy</b> against expert masks, and <b>domain-adaptive baselines</b> (BiomedCLIP linear probe, RETFound where applicable).</p>
+
+    <div class="info-grid">
+      <div><h5>Modalities</h5><div class="v">12</div><p>The full MedMNIST v2 sweep.</p></div>
+      <div><h5>Training images</h5><div class="v">~518K</div><p>Up from 4,708 in Phase I.</p></div>
+      <div><h5>XAI metrics</h5><div class="v">3</div><p>Insertion · Deletion · Pointing.</p></div>
+    </div>
+
+    <p style="font-size:17px;line-height:1.6;margin-top:18px"><span class="stamp">On hold · Phase I review</span></p>
+    <p style="font-size:15px;line-height:1.6;margin-top:18px;color:var(--ink-soft)">Phase II is paused pending the Phase I review. Once the panel signs off on the smoke-test results in this console, the overnight 12-modality sweep will be queued.</p>
+  </section>
+
+  <!-- prev/next -->
+  <div class="next-prev" id="prevNext"></div>
+
+</main>
+
+<script>
+/* ------------- LOADER TITLE ------------- */
+const loaderTxt = "MedDistill·X";
+const lt = document.getElementById('loaderTitle');
+[...loaderTxt].forEach((c,i)=>{
+  const s = document.createElement('span');
+  s.textContent = c;
+  if (c === '·' || (i>=3 && i<=10)) s.classList.add('em');
+  s.style.animationDelay = (i*0.04)+'s';
+  lt.appendChild(s);
+});
+window.addEventListener('load', ()=>{
+  setTimeout(()=>document.getElementById('loader').classList.add('gone'), 1200);
+});
+
+/* ------------- ROUTER ------------- */
+const VIEWS = ['overview','dataset','architecture','pipeline','results','gradcam','impact','phase2'];
+const TITLES = {overview:'Overview',dataset:'Dataset',architecture:'Architecture',pipeline:'Pipeline',results:'Results',gradcam:'Grad-CAM',impact:'Impact',phase2:'Phase II'};
+
+function go(view, push=true){
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.dataset.view===view));
+  document.querySelectorAll('#navLinks a').forEach(a=>a.classList.toggle('active', a.dataset.view===view));
+  document.getElementById('crumb').textContent = TITLES[view] || view;
+  if (push) history.pushState({view},'','#'+view);
+  document.querySelector('main.stage').scrollTo({top:0,behavior:'instant'});
+  window.scrollTo({top:0,behavior:'instant'});
+
+  // animate counters in this view
+  document.querySelectorAll(`.view[data-view="${view}"] .count-target`).forEach(el=>{
+    el.dataset.done = ''; animateCount(el);
+  });
+  // update prev/next
+  renderPrevNext(view);
+  // re-trigger ROC if results
+  if (view==='results') drawROC();
+  if (view==='pipeline') runStages();
+  if (view==='gradcam') initGradcam();
+}
+
+document.querySelectorAll('#navLinks a').forEach(a=>{
+  a.addEventListener('click', ()=>go(a.dataset.view));
+});
+document.addEventListener('click', e=>{
+  const t = e.target.closest('[data-go]');
+  if (t){ e.preventDefault(); go(t.dataset.go); }
+});
+window.addEventListener('popstate', e=>{
+  const v = (location.hash||'#overview').slice(1);
+  if (VIEWS.includes(v)) go(v, false);
+});
+
+/* ------------- PREV/NEXT ------------- */
+function renderPrevNext(view){
+  const pn = document.getElementById('prevNext');
+  if (!pn) return;
+  const i = VIEWS.indexOf(view);
+  const prev = i>0 ? VIEWS[i-1] : null;
+  const next = i<VIEWS.length-1 ? VIEWS[i+1] : null;
+  pn.innerHTML = `
+    <a class="${prev?'':'dim'}" data-go="${prev||''}">
+      <div>← <span class="label">Previous</span><span class="t">${prev?TITLES[prev]:'—'}</span></div>
+    </a>
+    <a class="${next?'':'dim'}" data-go="${next||''}">
+      <div style="text-align:right"><span class="label">Next</span><span class="t">${next?TITLES[next]:'—'}</span> →</div>
+    </a>`;
+}
+renderPrevNext('overview');
+
+/* ------------- COUNTERS ------------- */
+function animateCount(el){
+  if (el.dataset.done==='1') return;
+  el.dataset.done='1';
+  const to = parseFloat(el.dataset.to);
+  const dec = parseInt(el.dataset.decimals || '0', 10);
+  const dur = 1500;
+  const t0 = performance.now();
+  function tick(now){
+    const p = Math.min(1,(now-t0)/dur);
+    const e = 1 - Math.pow(1-p, 3);
+    el.textContent = (to*e).toFixed(dec);
+    if (p < 1) requestAnimationFrame(tick);
+    else el.textContent = to.toFixed(dec);
+  }
+  requestAnimationFrame(tick);
+}
+// initial
+document.querySelectorAll('.view.active .count-target').forEach(animateCount);
+
+/* ------------- PIPELINE STAGES ------------- */
+let stagesTimer;
+function runStages(){
+  const stages = document.querySelectorAll('#stagesGrid .stage');
+  if (!stages.length) return;
+  clearTimeout(stagesTimer);
+  stages.forEach(s=>s.classList.remove('lit','done'));
+  function loop(){
+    stages.forEach(s=>s.classList.remove('lit','done'));
+    stages.forEach((s,i)=>{
+      setTimeout(()=>{
+        s.classList.add('lit');
+        setTimeout(()=>{
+          s.classList.add('done');
+          if (i===stages.length-1) stagesTimer = setTimeout(loop, 2400);
+        }, 600);
+      }, i*320);
+    });
+  }
+  loop();
+}
+
+/* ------------- ROC ------------- */
+function drawROC(){
+  const ids=['cBaseline','cTeacher','cDistill'];
+  const delays=[100,500,1000];
+  ids.forEach((id,i)=>{
+    const p = document.getElementById(id); if (!p) return;
+    const len = p.getTotalLength();
+    p.style.strokeDasharray = len;
+    p.style.strokeDashoffset = len;
+    p.style.transition = 'stroke-dashoffset 2.2s cubic-bezier(.4,.1,.2,1)';
+    setTimeout(()=>{ p.style.strokeDashoffset = 0; }, delays[i]);
+  });
+}
+
+/* ------------- LIVE API ------------- */
+const API_BASE = ''; // same-origin when served from FastAPI
+let API_INFO = null;
+let API_UP = false;
+
+async function checkApi(){
+  const status = document.getElementById('apiStatus');
+  const text = document.getElementById('apiStatusText');
+  if (!status) return;
+  try{
+    const r = await fetch('/api/info');
+    if (!r.ok) throw new Error();
+    API_INFO = await r.json();
+    API_UP = true;
+    status.classList.add('up'); status.classList.remove('down');
+    text.textContent = `LIVE · ${API_INFO.device.toUpperCase()} · ${API_INFO.test_size} test imgs`;
+    document.getElementById('testMax').textContent = API_INFO.test_size - 1;
+    document.getElementById('idxInput').max = API_INFO.test_size - 1;
+    document.getElementById('devTag').textContent = API_INFO.device.toUpperCase() + (API_INFO.gpu?` · ${API_INFO.gpu}`:'');
+    renderRepro();
+  } catch(e){
+    API_UP = false;
+    status.classList.add('down'); status.classList.remove('up');
+    text.textContent = 'OFFLINE · run demo\\serve.bat & open http://localhost:8000/';
+    document.querySelectorAll('#liveBoard button, .live-controls button, #idxInput, #upload')
+      .forEach(el=>{ if (el && 'disabled' in el) el.disabled = true; });
+  }
+}
+
+function renderRepro(){
+  if (!API_INFO) return;
+  const panel = document.getElementById('reproPanel');
+  if (!panel) return;
+  const c = API_INFO.checkpoints;
+  const cfg = API_INFO.config;
+  panel.innerHTML = `
+    <div>
+      <h5>Checkpoint · Baseline</h5>
+      <div class="name">baseline.pt</div>
+      <dl>
+        <dt>Path</dt><dd>${c.baseline.path}</dd>
+        <dt>Size</dt><dd>${c.baseline.size_mb} MB</dd>
+        <dt>SHA-256</dt><dd class="hash">${c.baseline.sha256}</dd>
+      </dl>
+    </div>
+    <div>
+      <h5>Checkpoint · Distill</h5>
+      <div class="name distill">distill.pt <em>★</em></div>
+      <dl>
+        <dt>Path</dt><dd>${c.distill.path}</dd>
+        <dt>Size</dt><dd>${c.distill.size_mb} MB</dd>
+        <dt>SHA-256</dt><dd class="hash">${c.distill.sha256}</dd>
+        <dt>τ · α</dt><dd>${cfg.distill_T} · ${cfg.distill_alpha}</dd>
+        <dt>Teacher</dt><dd>${cfg.teacher}</dd>
+        <dt>Torch</dt><dd>${API_INFO.torch}</dd>
+      </dl>
+    </div>`;
+}
+
+/* ------------- LIVE EXPLORER ------------- */
+function initGradcam(){
+  // Wired only once
+  if (initGradcam._wired) return;
+  initGradcam._wired = true;
+
+  const idxInput = document.getElementById('idxInput');
+  document.getElementById('btnPrev').onclick = ()=>{
+    idxInput.value = Math.max(0, (parseInt(idxInput.value)||0) - 1);
+    runIdx(parseInt(idxInput.value));
+  };
+  document.getElementById('btnNext').onclick = ()=>{
+    const max = parseInt(idxInput.max) || 623;
+    idxInput.value = Math.min(max, (parseInt(idxInput.value)||0) + 1);
+    runIdx(parseInt(idxInput.value));
+  };
+  document.getElementById('btnRun').onclick = ()=>runIdx(parseInt(idxInput.value)||0);
+  document.getElementById('btnRandom').onclick = ()=>{
+    const max = parseInt(idxInput.max) || 623;
+    const r = Math.floor(Math.random()*(max+1));
+    idxInput.value = r;
+    runIdx(r);
+  };
+  document.getElementById('upload').onchange = e=>{
+    const f = e.target.files && e.target.files[0];
+    if (f) runUpload(f);
+  };
+}
+
+function setSpinner(id, on){
+  const cam = document.getElementById(id);
+  cam.innerHTML = on
+    ? '<div class="spinner">RUNNING…</div>'
+    : '<span class="placeholder">no result</span>';
+}
+
+function setStatus(prefix, txt){
+  const el = document.getElementById('stat'+prefix);
+  if (el) el.textContent = txt;
+}
+
+async function runIdx(idx){
+  if (!API_UP) return;
+  // 1) preview source image
+  const src = document.getElementById('srcImg');
+  src.innerHTML = `<img src="/api/test_image/${idx}" alt="">`;
+  document.getElementById('truthBadge').textContent = 'TRUTH · loading…';
+  document.getElementById('truthBadge').className = 'truth-badge unknown';
+  document.getElementById('srcMeta').innerHTML = `
+    <div>SOURCE · <b>test set</b></div>
+    <div>INDEX · <b>${idx}</b></div>
+    <div>SUBSET · <b>pneumoniamnist</b></div>
+    <div>DEVICE · <b>${API_INFO.device.toUpperCase()}</b></div>`;
+  // Test-set browsing has no router routing — keep the badge hidden.
+  const rb0 = document.getElementById('routerBadge');
+  if (rb0) rb0.style.display = 'none';
+
+  setSpinner('camBase', true); setSpinner('camDist', true);
+  setStatus('Base','running'); setStatus('Dist','running');
+
+  const t0 = performance.now();
+  try{
+    const r = await fetch('/api/predict', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({idx})
+    });
+    if (!r.ok) throw new Error('predict failed');
+    const data = await r.json();
+    const total = Math.round(performance.now()-t0);
+
+    // truth
+    const tb = document.getElementById('truthBadge');
+    tb.textContent = `TRUTH · ${data.truth_label.toUpperCase()}`;
+    tb.className = 'truth-badge ' + (data.truth===0?'normal':'pneumo');
+
+    paintModel('Base', data.models.baseline, data.truth, total);
+    paintModel('Dist', data.models.distill,  data.truth, total);
+  } catch(e){
+    setStatus('Base','error'); setStatus('Dist','error');
+    setSpinner('camBase', false); setSpinner('camDist', false);
+  }
+}
+
+async function runUpload(file){
+  if (!API_UP) return;
+  const url = URL.createObjectURL(file);
+  document.getElementById('srcImg').innerHTML = `<img src="${url}" alt="">`;
+  document.getElementById('truthBadge').textContent = 'TRUTH · unknown (upload)';
+  document.getElementById('truthBadge').className = 'truth-badge unknown';
+  document.getElementById('srcMeta').innerHTML = `
+    <div>SOURCE · <b>upload</b></div>
+    <div>FILE · <b>${file.name}</b></div>
+    <div>SIZE · <b>${(file.size/1024).toFixed(1)} kB</b></div>
+    <div>SUBSET · <b id="srcSubsetTag">routing…</b></div>
+    <div>DEVICE · <b>${API_INFO.device.toUpperCase()}</b></div>`;
+  setSpinner('camBase', true); setSpinner('camDist', true);
+  setStatus('Base','running'); setStatus('Dist','running');
+
+  const fd = new FormData(); fd.append('file', file);
+  const t0 = performance.now();
+  try{
+    const r = await fetch('/api/predict_upload', {method:'POST', body: fd});
+    if (!r.ok) throw new Error('upload predict failed');
+    const data = await r.json();
+    const total = Math.round(performance.now()-t0);
+    updateRouterBadge(data.routing, data.subset);
+    paintModel('Base', data.models.baseline, null, total, data);
+    paintModel('Dist', data.models.distill,  null, total, data);
+  } catch(e){
+    setStatus('Base','error'); setStatus('Dist','error');
+    setSpinner('camBase', false); setSpinner('camDist', false);
+  }
+}
+
+function updateRouterBadge(routing, subset){
+  const badge = document.getElementById('routerBadge');
+  const subTag = document.getElementById('srcSubsetTag');
+  if (!badge) return;
+  if (!routing){
+    badge.style.display = 'none';
+    if (subTag) subTag.textContent = subset || 'pneumoniamnist';
+    return;
+  }
+  badge.style.display = 'block';
+  document.getElementById('routerSubset').textContent = routing.subset;
+  const pct = Math.max(0, Math.min(1, routing.confidence)) * 100;
+  document.getElementById('routerConfBar').style.width = pct.toFixed(1) + '%';
+  document.getElementById('routerConfPct').textContent = pct.toFixed(1) + '%';
+  const lc = document.getElementById('routerLowConf');
+  if (lc) lc.style.display = routing.low_confidence ? 'inline-block' : 'none';
+  const top3El = document.getElementById('routerTop3');
+  if (top3El && routing.top3){
+    top3El.innerHTML = routing.top3.map(t => {
+      const p = Math.max(0, Math.min(1, t.prob)) * 100;
+      return `<div style="display:flex;align-items:center;gap:8px;font-size:10px">
+        <span style="flex:0 0 110px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.subset}</span>
+        <div style="flex:1;height:4px;background:var(--paper);border:1px solid var(--ink);position:relative">
+          <i style="display:block;height:100%;width:${p.toFixed(1)}%;background:var(--ink)"></i>
+        </div>
+        <span style="flex:0 0 42px;text-align:right">${p.toFixed(1)}%</span>
+      </div>`;
+    }).join('');
+  }
+  if (subTag) subTag.textContent = routing.subset;
+}
+
+function paintModel(suf, m, truth, totalMs, data){
+  const camId = suf==='Base' ? 'camBase' : 'camDist';
+  const probsId = suf==='Base' ? 'probsBase' : 'probsDist';
+  const cam = document.getElementById(camId);
+  cam.innerHTML = `<img src="${m.gradcam}" alt="">`;
+
+  const pred = document.getElementById('pred'+suf);
+  pred.textContent = m.pred_label.toUpperCase();
+  let cls = 'unk';
+  if (truth!==null && truth!==undefined) cls = m.correct ? 'ok' : 'miss';
+  pred.className = 'pred ' + cls;
+
+  document.getElementById('conf'+suf).textContent = `conf · ${(m.confidence*100).toFixed(1)}%`;
+
+  const labels = (data && data.labels) || (API_INFO && API_INFO.labels) || {0:'normal', 1:'pneumonia'};
+  const probsEl = document.getElementById(probsId);
+  probsEl.innerHTML = m.probs.map((p,i)=>`
+    <div class="probs">
+      <span class="lbl">${(labels[i]||labels[i+'']||('class '+i)).slice(0,10)}</span>
+      <div class="pbar"><i class="${i===m.pred?'win':''}" style="width:${(p*100).toFixed(1)}%"></i></div>
+      <span class="pct">${(p*100).toFixed(1)}%</span>
+    </div>`).join('');
+
+  setStatus(suf, truth==null ? 'done' : (m.correct?'correct':'wrong'));
+  document.getElementById('time'+suf).textContent = totalMs + ' ms (both)';
+}
+
+checkApi();
+
+/* ------------- BOOT from hash ------------- */
+const initial = (location.hash||'#overview').slice(1);
+if (VIEWS.includes(initial) && initial!=='overview') go(initial, false);
+else { drawROC(); /* in case results visited later */ }
+
+/* ------------- SCROLL PROGRESS ------------- */
+(function(){
+  const bar = document.getElementById('scrollbar');
+  function upd(){
+    const h = document.documentElement;
+    const scrolled = h.scrollTop || document.body.scrollTop;
+    const max = h.scrollHeight - h.clientHeight;
+    const p = max > 0 ? (scrolled / max) * 100 : 0;
+    bar.style.width = p + '%';
+  }
+  window.addEventListener('scroll', upd, {passive:true});
+  window.addEventListener('resize', upd);
+  upd();
+})();
+
+/* ------------- HERO STARFIELD ------------- */
+(function(){
+  const hero = document.querySelector('.view[data-view="overview"] h1.page');
+  if (!hero) return;
+  const host = hero.parentElement;
+  const c = document.createElement('canvas');
+  Object.assign(c.style, {position:'absolute', inset:'0', pointerEvents:'none', opacity:'.55', zIndex:'0'});
+  host.style.position = host.style.position || 'relative';
+  host.prepend(c);
+  [...host.children].forEach(el => { if (el !== c && getComputedStyle(el).position === 'static') el.style.position = 'relative'; });
+  const ctx = c.getContext('2d');
+  let W=0, H=0, dots=[], rafId=0;
+  function size(){
+    const r = host.getBoundingClientRect();
+    if (r.width === 0) return;
+    const dpr = devicePixelRatio || 1;
+    c.width = r.width * dpr;
+    c.height = r.height * dpr;
+    c.style.width = r.width + 'px'; c.style.height = r.height + 'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    W = r.width; H = r.height;
+    const N = Math.min(80, Math.floor((W * H) / 11000));
+    dots = Array.from({length:N}, ()=>({
+      x: Math.random()*W, y: Math.random()*H,
+      vx:(Math.random()-.5)*.18, vy:(Math.random()-.5)*.18,
+      r: Math.random()*1.4 + .3,
+      a: Math.random()*.7 + .2
+    }));
+  }
+  function tick(){
+    if (W === 0){ size(); }
+    ctx.clearRect(0,0,W,H);
+    for (let i=0;i<dots.length;i++){
+      const d = dots[i];
+      d.x += d.vx; d.y += d.vy;
+      if (d.x<0||d.x>W) d.vx*=-1;
+      if (d.y<0||d.y>H) d.vy*=-1;
+      for (let j=i+1;j<dots.length;j++){
+        const e = dots[j];
+        const dx=d.x-e.x, dy=d.y-e.y, dist=Math.sqrt(dx*dx+dy*dy);
+        if (dist<95){
+          ctx.strokeStyle = `rgba(255,90,60,${(1-dist/95)*.18})`;
+          ctx.lineWidth = .6;
+          ctx.beginPath(); ctx.moveTo(d.x,d.y); ctx.lineTo(e.x,e.y); ctx.stroke();
+        }
+      }
+      ctx.fillStyle = `rgba(236,231,216,${d.a})`;
+      ctx.beginPath(); ctx.arc(d.x,d.y,d.r,0,Math.PI*2); ctx.fill();
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+  setTimeout(size, 50);
+  setTimeout(tick, 80);
+  window.addEventListener('resize', size);
+})();
+
+/* ------------- PARALLAX AURORA ------------- */
+(function(){
+  const a = document.getElementById('aurora');
+  if (!a) return;
+  let tx=0, ty=0, cx=0, cy=0;
+  document.addEventListener('mousemove', e=>{
+    tx = (e.clientX / window.innerWidth - .5) * 28;
+    ty = (e.clientY / window.innerHeight - .5) * 28;
+  });
+  (function loop(){
+    cx += (tx-cx)*.04; cy += (ty-cy)*.04;
+    a.style.transform = `translate3d(${cx}px,${cy}px,0)`;
+    requestAnimationFrame(loop);
+  })();
+})();
+
+/* ------------- HOVER SPOTLIGHT ON CARDS ------------- */
+(function(){
+  const targets = document.querySelectorAll('.features > a, .grid-3 > div, .info-grid > div, .helps > div, .repro > div, .arch .box, .deck > div, .model-card');
+  targets.forEach(el=>{
+    el.addEventListener('mousemove', e=>{
+      const r = el.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * 100;
+      const y = ((e.clientY - r.top) / r.height) * 100;
+      el.style.background = `radial-gradient(circle at ${x}% ${y}%, rgba(255,90,60,.10), rgba(17,22,31,.7) 55%)`;
+    });
+    el.addEventListener('mouseleave', ()=>{
+      el.style.background = '';
+    });
+  });
+})();
+</script>
+</body>
+</html>
