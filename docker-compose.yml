@@ -1,0 +1,22 @@
+# Compose v2 syntax. Requires Docker Engine + NVIDIA Container Toolkit on the host.
+services:
+  medistill:
+    build: .
+    image: medistill:latest
+    container_name: medistill
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/workspace/medistill/data
+      - ./cache:/workspace/medistill/cache
+      - ./checkpoints:/workspace/medistill/checkpoints
+      - ./results:/workspace/medistill/results
+      - ./logs:/workspace/medistill/logs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped

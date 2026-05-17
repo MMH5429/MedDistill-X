@@ -1,0 +1,34 @@
+# Heavy runtime dirs — mounted from host, never baked in.
+cache/
+data/
+checkpoints/
+results/
+logs/
+
+# Python bytecode.
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# VCS.
+.git/
+.gitignore
+
+# Generated artifacts / docs (not needed at runtime).
+*.pdf
+*.pptx
+*.docx
+
+# Ad-hoc analysis scripts that live in the parent dir.
+../_*.py
+_*.py
+
+# Local-only convenience scripts (Windows).
+*.bat
+
+# Editor / OS cruft.
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
