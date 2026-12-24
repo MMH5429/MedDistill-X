@@ -1,7 +1,7 @@
 # MedDistill-X Deployment Runbook
 
 ## Local Docker smoke test
-From `demo/`:
+From the repository root:
 ```
 docker compose up --build
 ```
@@ -13,7 +13,7 @@ From a workstation with SSH access to the target box:
 export REMOTE_HOST=user@<ip>
 export REMOTE_PATH=/home/<user>/medistill
 export SSH_KEY=~/.ssh/id_ed25519
-demo/scripts/sync_to_remote.sh
+scripts/sync_to_remote.sh
 ssh -i $SSH_KEY $REMOTE_HOST "cd $REMOTE_PATH && docker compose up --build -d"
 ```
 
