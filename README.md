@@ -93,3 +93,7 @@ Mrinaal's part, the student model and distillation plus evaluation, Grad-CAM++ a
 ## Acknowledgements
 
 Builds on MedAlmighty (Ren et al., 2025), MedMNIST v2 (Yang et al., 2023), DINOv2 (Oquab et al., 2023), knowledge distillation (Hinton et al., 2015) and Grad-CAM (Selvaraju et al., 2017).
+
+## About the commit history
+
+This project was moved into git in December 2026. Earlier commits were rebuilt from the original files and backups, and are dated by when each file was last saved. Commits containing teammates' work say so.
